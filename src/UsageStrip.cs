@@ -9,6 +9,7 @@ namespace ClaudeUsageWidget;
 /// <summary>
 /// The part that sits in the taskbar. It draws itself, and picks the largest layout that fits the space it was given:
 /// bars or rings on a horizontal taskbar, rings with or without labels on a vertical one, and one ring when space is tight.
+/// A vertical taskbar that shows button labels is wide enough for bars, so it always gets those.
 /// </summary>
 public sealed class UsageStrip : FrameworkElement
 {
@@ -19,6 +20,11 @@ public sealed class UsageStrip : FrameworkElement
     public const double PreferredLength = 222;
 
     private const double BarsWidth = 214;
+    private const double WideVerticalWidth = 150;
+
+    /// <summary>Space beside the box on a vertical taskbar. Same as the hover highlight on the system tray icons.</summary>
+    private const double SidePadding = 4;
+
     private Rect _pill;
     private bool _isHovered;
 
@@ -35,6 +41,10 @@ public sealed class UsageStrip : FrameworkElement
     public event Action<bool>? Clicked;
 
     public bool IsVertical { get; set; }
+
+    /// <summary>True on a vertical taskbar that is wide because its buttons show labels. Compact has no effect there.</summary>
+    public bool IsWideVertical => IsVertical && ActualWidth >= WideVerticalWidth;
+
     public bool Compact { get; set; }
     public bool Terracotta { get; set; }
     public Theme Theme { get; set; } = Theme.Dark;
@@ -53,7 +63,8 @@ public sealed class UsageStrip : FrameworkElement
         var height = ActualHeight;
         if (width < 24 || height < 24) return;
 
-        if (IsVertical) DrawVertical(dc, width, height);
+        if (IsWideVertical) DrawWideVertical(dc, width, height);
+        else if (IsVertical) DrawVertical(dc, width, height);
         else DrawHorizontal(dc, width, height);
     }
 
@@ -65,8 +76,7 @@ public sealed class UsageStrip : FrameworkElement
         if (!Compact && width >= BarsWidth + 4)
         {
             DrawPill(dc, new Rect(width - BarsWidth - 4, top, BarsWidth, pillHeight));
-            if (Status is UsageStatus.NotInstalled or UsageStatus.NoPlanLimits or UsageStatus.Failed) DrawMessage(dc);
-            else DrawBars(dc);
+            DrawBarsOrMessage(dc);
             return;
         }
 
@@ -84,16 +94,22 @@ public sealed class UsageStrip : FrameworkElement
         }
     }
 
+    private void DrawWideVertical(DrawingContext dc, double width, double height)
+    {
+        var pillHeight = Math.Min(40, height - 4);
+        DrawPill(dc, new Rect(SidePadding, Math.Max(0, height - pillHeight - 4), width - SidePadding * 2, pillHeight));
+        DrawBarsOrMessage(dc);
+    }
+
     private void DrawVertical(DrawingContext dc, double width, double height)
     {
         const double ring = 34, tall = 152, compact = 86;
-        var pillWidth = Math.Min(44, width - 4);
-        var left = (width - pillWidth) / 2;
+        var pillWidth = width - SidePadding * 2;
         var items = Items();
         var labels = !Compact && height >= tall + 6 && items.Count == 2;
         if (!labels && (height < compact + 6 || items.Count < 2)) items = [Highest(items)];
         var pillHeight = labels ? tall : items.Count == 2 ? compact : 44;
-        DrawPill(dc, new Rect(left, height - pillHeight - 4, pillWidth, pillHeight));
+        DrawPill(dc, new Rect(SidePadding, height - pillHeight - 4, pillWidth, pillHeight));
 
         var block = labels ? ring + 30 : ring;
         var gap = labels ? 9 : 6;
@@ -116,26 +132,38 @@ public sealed class UsageStrip : FrameworkElement
         _pill = rect;
         var line = new Pen(Theme.Line, 1);
         line.Freeze();
-        dc.DrawRoundedRectangle(_isHovered ? Theme.SurfaceHover : Theme.Surface, line, Rect.Inflate(rect, -0.5, -0.5), 7.5, 7.5);
+        // Windows' own hover highlights have tighter corners on a small horizontal taskbar, which is 32 high instead of 48.
+        var radius = (!IsVertical && ActualHeight < 40 ? 4 : 8) - 0.5;
+        dc.DrawRoundedRectangle(_isHovered ? Theme.SurfaceHover : Theme.Surface, line, Rect.Inflate(rect, -0.5, -0.5), radius, radius);
+    }
+
+    private void DrawBarsOrMessage(DrawingContext dc)
+    {
+        if (Status is UsageStatus.NotInstalled or UsageStatus.NoPlanLimits or UsageStatus.Failed) DrawMessage(dc);
+        else DrawBars(dc);
     }
 
     private void DrawBars(DrawingContext dc)
     {
+        // The bar takes the width the text leaves over. A narrow box has tighter columns, to leave more for it.
+        var narrow = _pill.Width < BarsWidth;
+        double padding = narrow ? 8 : 10, labelColumn = narrow ? 44 : 52, numberColumn = narrow ? 32 : 38;
         var rowHeight = Math.Min(17, (_pill.Height - 4) / 2);
         var fontSize = rowHeight < 15 ? 11 : 12;
-        var left = _pill.X + 10;
-        var right = _pill.Right - 10;
+        var left = _pill.X + padding;
+        var right = _pill.Right - padding;
+        var trackWidth = right - left - labelColumn - 6 - numberColumn - 30;
         var y = _pill.Y + _pill.Height / 2 - rowHeight / 2;
 
         var items = Items();
         if (items.Count == 1) y += rowHeight / 2;
         foreach (var item in items)
         {
-            DrawText(dc, item.Label, fontSize, Regular, Theme.Muted, left, y, TextAlignment.Left, 48);
-            var track = new Rect(left + 52, y - 1.5, 68, 3);
+            DrawText(dc, item.Label, fontSize, Regular, Theme.Muted, left, y, TextAlignment.Left, labelColumn - 4);
+            var track = new Rect(left + labelColumn, y - 1.5, trackWidth, 3);
             dc.DrawRoundedRectangle(Theme.Track, null, track, 1.5, 1.5);
             if (item.Percent > 0) dc.DrawRoundedRectangle(item.Bar, null, track with { Width = Math.Max(3, track.Width * item.Percent / 100) }, 1.5, 1.5);
-            DrawText(dc, item.Text, fontSize, SemiBold, item.Number, right - 30, y, TextAlignment.Right, 38);
+            DrawText(dc, item.Text, fontSize, SemiBold, item.Number, right - 30, y, TextAlignment.Right, numberColumn);
             DrawText(dc, item.Reset, fontSize, Regular, Theme.Muted, right - 24, y, TextAlignment.Left, 28);
             y += rowHeight;
         }
@@ -149,7 +177,7 @@ public sealed class UsageStrip : FrameworkElement
             UsageStatus.NoPlanLimits => "Sign in to see usage",
             _ => "Couldn't get usage",
         };
-        var text = Format(message, 12, Regular, Theme.Text, 170);
+        var text = Format(message, 12, Regular, Theme.Text, Math.Min(170, _pill.Width - 27));
         var x = _pill.X + (_pill.Width - text.Width - 15) / 2;
         var y = _pill.Y + _pill.Height / 2;
         dc.DrawEllipse(Theme.Dot, null, new Point(x + 3.5, y), 3.5, 3.5);

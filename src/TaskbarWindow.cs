@@ -24,7 +24,7 @@ public sealed class TaskbarWindow : Window
         Host = new TaskbarContentHost(this, Strip, new TaskbarContentHostOptions
         {
             PreferredWidth = UsageStrip.PreferredLength,
-            PreferredHeight = 48,
+            PreferredHeight = double.MaxValue, // The taskbar's full thickness. A vertical one with button labels is wide.
             Placement = TaskbarContentPlacement.BeforeNotificationArea,
         });
         Host.TaskbarEdgeChanged += (_, _) =>

@@ -30,7 +30,7 @@ public sealed class App : Application
         DispatcherUnhandledException += (_, e) => { Log.Write(e.Exception.ToString()); e.Handled = true; };
         _usage = new UsageService(_settings, demo);
         _flyout = new FlyoutWindow(_usage, _settings);
-        _menu = new MenuCard(_usage, _settings, Refresh, Shutdown);
+        _menu = new MenuCard(_usage, _settings, () => _window?.Strip.IsWideVertical != true, Refresh, Shutdown);
         _usage.Changed += Refresh;
     }
 

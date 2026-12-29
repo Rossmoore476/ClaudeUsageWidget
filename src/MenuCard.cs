@@ -14,13 +14,15 @@ public sealed class MenuCard : CardWindow
 {
     private readonly UsageService _usage;
     private readonly Settings _settings;
+    private readonly Func<bool> _canCompact;
     private readonly Action _settingsChanged;
     private readonly Action _quit;
 
-    public MenuCard(UsageService usage, Settings settings, Action settingsChanged, Action quit)
+    public MenuCard(UsageService usage, Settings settings, Func<bool> canCompact, Action settingsChanged, Action quit)
     {
         _usage = usage;
         _settings = settings;
+        _canCompact = canCompact;
         _settingsChanged = settingsChanged;
         _quit = quit;
         Title = "Claude usage widget menu";
@@ -33,7 +35,7 @@ public sealed class MenuCard : CardWindow
         stack.Children.Add(Item(theme, "Refresh now", false, () => _ = _usage.RefreshAsync()));
         stack.Children.Add(Item(theme, "Open usage settings", false, FlyoutWindow.OpenUsageSettings));
         stack.Children.Add(Line(theme));
-        stack.Children.Add(Item(theme, "Compact", _settings.Compact, () => { _settings.Compact = !_settings.Compact; Save(); }));
+        stack.Children.Add(Item(theme, "Compact", _settings.Compact, () => { _settings.Compact = !_settings.Compact; Save(); }, _canCompact()));
         stack.Children.Add(Item(theme, "Terracotta bars", _settings.TerracottaBars, () => { _settings.TerracottaBars = !_settings.TerracottaBars; Save(); }));
         stack.Children.Add(Item(theme, "Start with Windows", StartWithWindows.IsOn, () => StartWithWindows.IsOn = !StartWithWindows.IsOn));
         stack.Children.Add(Line(theme));
@@ -49,7 +51,7 @@ public sealed class MenuCard : CardWindow
 
     private static Border Line(Theme theme) => new() { Height = 1, Background = theme.Line, Margin = new Thickness(10, 5, 10, 5) };
 
-    private Button Item(Theme theme, string text, bool isOn, Action action)
+    private Button Item(Theme theme, string text, bool isOn, Action action, bool isEnabled = true)
     {
         var row = new DockPanel();
         if (isOn)
@@ -68,6 +70,7 @@ public sealed class MenuCard : CardWindow
         var button = FlatButton(theme, row, () => { HideCard(); action(); });
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         button.Padding = new Thickness(12, 0, 12, 0);
+        button.IsEnabled = isEnabled;
         AutomationProperties.SetName(button, isOn ? $"{text}, on" : text);
         return button;
     }

@@ -22,7 +22,7 @@ To try the look with sample numbers, run `install.cmd --demo` in a terminal.
 - **Click** the widget for every limit and its reset time.
 - **Right-click** for options, including refresh, compact size, terracotta bars, start with Windows, and quit.
 
-The widget shows bars on a horizontal taskbar and rings on a vertical one. It shrinks when the taskbar is crowded. Bars turn amber at 80% and red at the limit, and gray when the numbers are more than 15 minutes old.
+The widget shows bars on a horizontal taskbar and rings on a vertical one. A vertical taskbar set to show button labels is wide enough for bars, so compact size is grayed out there. It shrinks when the taskbar is crowded. Bars turn amber at 80% and red at the limit, and gray when the numbers are more than 15 minutes old.
 
 ## How it works
 
