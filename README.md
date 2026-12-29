@@ -1,6 +1,6 @@
 # Claude usage widget
 
-Shows your Claude session and weekly usage in the Windows 11 taskbar, next to the system tray.
+Shows your Claude session and weekly usage in the Windows 11 taskbar.
 
 Unofficial. Not made by or connected with Anthropic.
 
@@ -8,8 +8,7 @@ Unofficial. Not made by or connected with Anthropic.
 
 - Windows 11 24H2 or later
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0): `winget install Microsoft.DotNet.SDK.10`
-- [Claude Code](https://claude.com/claude-code), signed in with your Claude plan
-
+- [Claude Code](https://claude.com/claude-code) (CLI, not desktop app), signed in with your Claude plan
 ## Install
 
 Open `install.cmd`. It builds the app, copies it to `%LOCALAPPDATA%\Programs\ClaudeUsageWidget` and starts it. To update, change the code and open it again.
@@ -21,13 +20,13 @@ To try the look with sample numbers, run `install.cmd --demo` in a terminal.
 ## Use
 
 - **Click** the widget for every limit and its reset time.
-- **Right-click** for refresh, compact size, terracotta bars, start with Windows, and quit.
+- **Right-click** for options, including refresh, compact size, terracotta bars, start with Windows, and quit.
 
 The widget shows bars on a horizontal taskbar and rings on a vertical one. It shrinks when the taskbar is crowded. Bars turn amber at 80% and red at the limit, and gray when the numbers are more than 15 minutes old.
 
 ## How it works
 
-Every 5 minutes it runs `claude -p /usage` and reads the percentages from the text. It never sees your password, login cookie or tokens; Claude Code handles the sign-in.
+Every 5 minutes it runs `claude -p /usage` and reads the percentages from the text. It never sees your password, login cookie or tokens; Claude Code CLI handles the sign-in.
 
 [Deskband11Lib](https://github.com/airtaxi/Deskband11Lib) (MIT) puts the window inside the taskbar.
 
@@ -46,6 +45,6 @@ Every 5 minutes it runs `claude -p /usage` and reads the percentages from the te
 
 Settings and the log are in `%LOCALAPPDATA%\ClaudeUsageWidget`.
 
-- **"Claude Code not found":** quit the widget, add the full path to `settings.json` as `"ClaudePath": "C:\\path\\to\\claude.exe"`, and start it again. The widget doesn't look inside WSL.
+- **"Claude Code not found":** quit the widget, add the full path to `settings.json` as `"ClaudePath": "C:\\path\\to\\claude.exe"`, and start it again. The widget doesn't look inside WSL. Ensure the Claude Code CLI is installed logged in. The widget can't read usage from the desktop app.
 - **Numbers stop updating after a Claude Code update:** the `/usage` text probably changed. Run `claude -p /usage` and compare it with `src/UsageParser.cs`.
 - **The widget disappears after a Windows update:** check for a newer Deskband11Lib. Windows has no official way to add taskbar widgets, so updates can break this.
