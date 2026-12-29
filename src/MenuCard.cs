@@ -26,7 +26,7 @@ public sealed class MenuCard : CardWindow
         _settingsChanged = settingsChanged;
         _quit = quit;
         Title = "Claude usage widget menu";
-        Width = 212;
+        CardWidth = 212;
     }
 
     protected override UIElement BuildCard(Theme theme)
