@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.26100.0</TargetPlatformMinVersion>
+    <RootNamespace>ClaudeUsageWidget</RootNamespace>
+    <AssemblyName>ClaudeUsageWidget</AssemblyName>
+    <Version>1.0.0</Version>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Puts a WPF window inside the Windows 11 taskbar. MIT, https://github.com/airtaxi/Deskband11Lib -->
+    <PackageReference Include="Deskband11Lib.Wpf" Version="1.6.2" />
+  </ItemGroup>
+</Project>
