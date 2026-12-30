@@ -71,6 +71,9 @@ public sealed class UsageStrip : FrameworkElement
     /// <summary>True on a vertical taskbar that is wide because its buttons show labels. Compact has no effect there.</summary>
     public bool IsWideVertical => IsVertical && ActualWidth >= WideVerticalWidth;
 
+    /// <summary>False leaves the widget's space on the taskbar empty, and lets clicks through.</summary>
+    public bool IsShown { get; set; } = true;
+
     public bool Compact { get; set; }
 
     /// <summary>Draws the box behind the widget. The two bare bars never have one.</summary>
@@ -97,6 +100,7 @@ public sealed class UsageStrip : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         _pill = Rect.Empty;
+        if (!IsShown) return;
         var width = ActualWidth;
         var height = ActualHeight;
         var (along, across) = IsVertical ? (height, width) : (width, height);
@@ -340,15 +344,17 @@ public sealed class UsageStrip : FrameworkElement
         }
     }
 
+    /// <summary>What to say when there are no numbers.</summary>
+    internal static string Message(UsageStatus status) => status switch
+    {
+        UsageStatus.NotInstalled => "Claude Code not found",
+        UsageStatus.NoPlanLimits => "Sign in to see usage",
+        _ => "Couldn't get usage",
+    };
+
     private void DrawMessage(DrawingContext dc)
     {
-        var message = Status switch
-        {
-            UsageStatus.NotInstalled => "Claude Code not found",
-            UsageStatus.NoPlanLimits => "Sign in to see usage",
-            _ => "Couldn't get usage",
-        };
-        var text = Format(message, 12, Regular, Theme.Text, Math.Min(170, _pill.Width - 27));
+        var text = Format(Message(Status), 12, Regular, Theme.Text, Math.Min(170, _pill.Width - 27));
         var x = _pill.X + (_pill.Width - text.Width - 15) / 2;
         var y = _pill.Y + _pill.Height / 2;
         dc.DrawEllipse(Theme.Dot, null, new Point(x + 3.5, y), 3.5, 3.5);

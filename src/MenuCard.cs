@@ -26,18 +26,23 @@ public sealed class MenuCard : CardWindow
         _settingsChanged = settingsChanged;
         _quit = quit;
         Title = "Claude usage widget menu";
-        CardWidth = 212;
+        CardWidth = 244;
     }
 
     protected override UIElement BuildCard(Theme theme)
     {
+        // Settings that only change the widget do nothing while just the icon shows.
+        var hasWidget = !_settings.TrayIconOnly;
         var stack = new StackPanel();
         stack.Children.Add(Item(theme, "Refresh now", false, () => _ = _usage.RefreshAsync()));
         stack.Children.Add(Item(theme, "Open usage settings", false, FlyoutWindow.OpenUsageSettings));
         stack.Children.Add(Line(theme));
-        stack.Children.Add(Item(theme, "Compact", _settings.Compact, () => { _settings.Compact = !_settings.Compact; Save(); }, _canCompact()));
-        stack.Children.Add(Item(theme, "Show background", _settings.ShowBackground, () => { _settings.ShowBackground = !_settings.ShowBackground; Save(); }));
+        stack.Children.Add(Item(theme, "Compact", _settings.Compact, () => { _settings.Compact = !_settings.Compact; Save(); }, hasWidget && _canCompact()));
+        stack.Children.Add(Item(theme, "Show background", _settings.ShowBackground, () => { _settings.ShowBackground = !_settings.ShowBackground; Save(); }, hasWidget));
         stack.Children.Add(Item(theme, "Terracotta bars", _settings.TerracottaBars, () => { _settings.TerracottaBars = !_settings.TerracottaBars; Save(); }));
+        stack.Children.Add(Item(theme, "Show on tablet taskbar", _settings.ShowOnTabletTaskbar, () => { _settings.ShowOnTabletTaskbar = !_settings.ShowOnTabletTaskbar; Save(); }, hasWidget));
+        stack.Children.Add(Item(theme, "Show system tray icon", _settings.ShowTrayIcon, () => { _settings.ShowTrayIcon = !_settings.ShowTrayIcon; Save(); }, hasWidget));
+        stack.Children.Add(Item(theme, "Show only system tray icon", _settings.TrayIconOnly, () => { _settings.TrayIconOnly = !_settings.TrayIconOnly; Save(); }));
         stack.Children.Add(Item(theme, "Start with Windows", StartWithWindows.IsOn, () => StartWithWindows.IsOn = !StartWithWindows.IsOn));
         stack.Children.Add(Line(theme));
         stack.Children.Add(Item(theme, "Quit", false, _quit));

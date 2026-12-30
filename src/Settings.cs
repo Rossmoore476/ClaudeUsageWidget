@@ -35,6 +35,15 @@ public sealed class Settings
     /// <summary>Draw the box behind the widget. When off, it sits directly on the taskbar.</summary>
     public bool ShowBackground { get; set; } = true;
 
+    /// <summary>Also put the widget on the taller taskbar a 2-in-1 has while it's used as a tablet.</summary>
+    public bool ShowOnTabletTaskbar { get; set; }
+
+    /// <summary>Always show the system tray icon. When off, it only shows while the widget doesn't.</summary>
+    public bool ShowTrayIcon { get; set; }
+
+    /// <summary>Show the system tray icon and never the widget, whatever the other settings say.</summary>
+    public bool TrayIconOnly { get; set; }
+
     /// <summary>Full path to claude.exe or claude.cmd. Only needed when the widget can't find it.</summary>
     public string? ClaudePath { get; set; }
 

@@ -5,6 +5,12 @@ using System.Windows.Controls;
 
 namespace ClaudeUsageWidget;
 
+/// <summary>
+/// Tablet is the taller taskbar a 2-in-1 has while it's used as a tablet, and TabletThin is that taskbar while it's tucked away,
+/// with only the clock and a few status icons showing.
+/// </summary>
+internal enum TaskbarMode { Normal, Tablet, TabletThin }
+
 internal static class Native
 {
     /// <summary>True when the window really sits inside a taskbar. Windows can refuse to put it there.</summary>
@@ -12,6 +18,35 @@ internal static class Native
     {
         var name = new StringBuilder(64);
         return GetClassName(GetAncestor(window, GA_PARENT), name, name.Capacity) > 0 && name.ToString() is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+    }
+
+    /// <summary>True when the window is inside a taskbar and has room there. Deskband11Lib cuts it down to nothing when it doesn't.</summary>
+    public static bool HasRoomInTaskbar(nint window) => IsInTaskbar(window) && IsWindowVisible(window) && GetWindowRgnBox(window, out _) != NULLREGION;
+
+    public static uint TaskbarDpi => GetDpiForWindow(FindWindow(TaskbarClass, null)) is > 0 and var dpi ? dpi : 96;
+
+    public static bool IsTaskbarVertical => GetWindowRect(FindWindow(TaskbarClass, null), out var r) && r.Bottom - r.Top > r.Right - r.Left;
+
+    public static TaskbarMode GetTaskbarMode()
+    {
+        var taskbar = FindWindow(TaskbarClass, null);
+        if (GetSystemMetrics(SM_CONVERTIBLESLATEMODE) != 0 || !GetWindowRect(taskbar, out var rect)) return TaskbarMode.Normal;
+        var info = InfoOf(MonitorFromWindow(taskbar, MONITOR_DEFAULTTONEAREST));
+        return TaskbarModeOf(ToRect(rect), ToRect(info.Monitor), ToRect(info.Work), GetWindowRgnBox(taskbar, out var visible) > NULLREGION ? ToRect(visible) : null);
+    }
+
+    /// <summary>
+    /// Windows has no direct way to ask, so this goes by what it does to the taskbar's window in tablet posture. It only keeps apps off
+    /// the thin strip, so the taskbar is thicker than the space set aside for it. While it's thin, its window is clipped to that strip.
+    /// The posture alone isn't enough, because desktop PCs can report it too, and the tablet taskbar can be turned off in Settings.
+    /// </summary>
+    internal static TaskbarMode TaskbarModeOf(Rect taskbar, Rect monitor, Rect work, Rect? visible)
+    {
+        var isVertical = taskbar.Height > taskbar.Width;
+        var thickness = isVertical ? taskbar.Width : taskbar.Height;
+        var setAside = isVertical ? monitor.Width - work.Width : monitor.Height - work.Height;
+        if (setAside <= 0 || setAside >= thickness) return TaskbarMode.Normal;
+        return visible is { } v && (isVertical ? v.Width : v.Height) < thickness ? TaskbarMode.TabletThin : TaskbarMode.Tablet;
     }
 
     /// <summary>The screen edge the taskbar is on.</summary>
@@ -39,8 +74,16 @@ internal static class Native
         if (isVertical) x = taskbarSide == Dock.Left ? (int)anchor.Right + gap : (int)anchor.Left - gap - width;
         else y = taskbarSide == Dock.Top ? (int)anchor.Bottom + gap : (int)anchor.Top - gap - height;
 
-        // Stay inside the work area, which leaves out the taskbar.
+        // Stay inside the work area, which leaves out the taskbar. A tablet taskbar is thicker than that, so leave out its window too.
         var work = info.Work;
+        var taskbar = FindWindow(TaskbarClass, null);
+        if (MonitorFromWindow(taskbar, MONITOR_DEFAULTTONEAREST) == MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST) && GetWindowRect(taskbar, out var bar))
+        {
+            if (taskbarSide == Dock.Left) work.Left = Math.Max(work.Left, bar.Right);
+            if (taskbarSide == Dock.Right) work.Right = Math.Min(work.Right, bar.Left);
+            if (taskbarSide == Dock.Top) work.Top = Math.Max(work.Top, bar.Bottom);
+            if (taskbarSide == Dock.Bottom) work.Bottom = Math.Min(work.Bottom, bar.Top);
+        }
         x = Math.Clamp(x, work.Left + gap, Math.Max(work.Left + gap, work.Right - gap - width));
         y = Math.Clamp(y, work.Top + gap, Math.Max(work.Top + gap, work.Bottom - gap - height));
         if (taskbarSide == Dock.Left) x -= included;
@@ -51,10 +94,17 @@ internal static class Native
     private static (POINT Center, MONITORINFO Info) MonitorOf(Rect anchor)
     {
         var center = new POINT { X = (int)(anchor.X + anchor.Width / 2), Y = (int)(anchor.Y + anchor.Height / 2) };
-        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
-        GetMonitorInfo(MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST), ref info);
-        return (center, info);
+        return (center, InfoOf(MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST)));
     }
+
+    private static MONITORINFO InfoOf(nint monitor)
+    {
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        GetMonitorInfo(monitor, ref info);
+        return info;
+    }
+
+    private static Rect ToRect(RECT r) => new(new Point(r.Left, r.Top), new Point(r.Right, r.Bottom));
 
     /// <summary>A cloaked window is open and can have focus, but Windows doesn't draw it.</summary>
     public static void SetCloaked(nint window, bool isCloaked)
@@ -63,6 +113,8 @@ internal static class Native
         _ = DwmSetWindowAttribute(window, DWMWA_CLOAK, ref value, sizeof(int));
     }
 
+    private const string TaskbarClass = "Shell_TrayWnd";
+    private const int SM_CONVERTIBLESLATEMODE = 0x2003, NULLREGION = 1;
     private const uint DWMWA_CLOAK = 13;
     private const uint GA_PARENT = 1, MONITOR_DEFAULTTONEAREST = 2, SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
 
@@ -77,6 +129,25 @@ internal static class Native
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint window, uint attribute, ref int value, int size);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindow(string name, string? title);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowRgnBox(nint window, out RECT rect);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromWindow(nint window, uint flags);
 
     [DllImport("user32.dll")]
     private static extern nint GetAncestor(nint window, uint flags);
