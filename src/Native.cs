@@ -23,16 +23,30 @@ internal static class Native
     /// <summary>True when the window is inside a taskbar and has room there. Deskband11Lib cuts it down to nothing when it doesn't.</summary>
     public static bool HasRoomInTaskbar(nint window) => IsInTaskbar(window) && IsWindowVisible(window) && GetWindowRgnBox(window, out _) != NULLREGION;
 
+    public static nint Taskbar => FindWindow(TaskbarClass, null);
+
+    /// <summary>The part of the taskbar with the tray icons and the clock.</summary>
+    public static nint TrayArea => FindWindowEx(Taskbar, 0, "TrayNotifyWnd", null);
+
+    public static Rect BoundsOf(nint window) => GetWindowRect(window, out var r) ? ToRect(r) : Rect.Empty;
+
+    public static Dock TaskbarEdge => TaskbarSide(BoundsOf(Taskbar), IsTaskbarVertical);
+
     public static uint TaskbarDpi => GetDpiForWindow(FindWindow(TaskbarClass, null)) is > 0 and var dpi ? dpi : 96;
 
     public static bool IsTaskbarVertical => GetWindowRect(FindWindow(TaskbarClass, null), out var r) && r.Bottom - r.Top > r.Right - r.Left;
 
-    public static TaskbarMode GetTaskbarMode()
+    /// <param name="strip">The part of the taskbar that shows while it's thin, in pixels from the corner of its window. Otherwise empty.</param>
+    public static TaskbarMode GetTaskbarMode(out Rect strip)
     {
+        strip = Rect.Empty;
         var taskbar = FindWindow(TaskbarClass, null);
         if (GetSystemMetrics(SM_CONVERTIBLESLATEMODE) != 0 || !GetWindowRect(taskbar, out var rect)) return TaskbarMode.Normal;
         var info = InfoOf(MonitorFromWindow(taskbar, MONITOR_DEFAULTTONEAREST));
-        return TaskbarModeOf(ToRect(rect), ToRect(info.Monitor), ToRect(info.Work), GetWindowRgnBox(taskbar, out var visible) > NULLREGION ? ToRect(visible) : null);
+        Rect? visible = GetWindowRgnBox(taskbar, out var region) > NULLREGION ? ToRect(region) : null;
+        var mode = TaskbarModeOf(ToRect(rect), ToRect(info.Monitor), ToRect(info.Work), visible);
+        if (mode == TaskbarMode.TabletThin) strip = visible!.Value;
+        return mode;
     }
 
     /// <summary>
@@ -132,6 +146,9 @@ internal static class Native
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint FindWindow(string name, string? title);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindowEx(nint parent, nint after, string name, string? title);
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int index);

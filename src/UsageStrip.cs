@@ -12,6 +12,7 @@ namespace ClaudeUsageWidget;
 /// bars, rings or stacked percentages on a horizontal taskbar, and rings with or without labels on a vertical one.
 /// When those don't fit, it draws two bare bars with no box, which look and highlight like a system tray icon.
 /// A small horizontal taskbar goes straight from full bars to bare ones. A vertical taskbar that shows button labels is wide enough for full bars.
+/// The taskbar in tablet mode only ever gets bare bars, and two small rings while it's thin.
 /// </summary>
 public sealed class UsageStrip : FrameworkElement
 {
@@ -38,6 +39,12 @@ public sealed class UsageStrip : FrameworkElement
 
     /// <summary>The room a system tray icon takes up along the taskbar.</summary>
     private const double TrayIconLength = 32;
+
+    /// <summary>The highlight on a system tray icon in tablet mode: its length along the taskbar, and the space above and below it. The bars don't get longer with it.</summary>
+    private const double TabletIconLength = 44, TabletIconMargin = 6, TabletBarLength = 32;
+
+    /// <summary>The rings on a thin taskbar, which is 24 high.</summary>
+    private const double ThinRing = 12, ThinRingStroke = 2, ThinRingGap = 5;
 
     /// <summary>How long Windows fades the highlight on a system tray icon.</summary>
     private static readonly Duration HighlightFade = new(TimeSpan.FromMilliseconds(83));
@@ -74,6 +81,18 @@ public sealed class UsageStrip : FrameworkElement
     /// <summary>False leaves the widget's space on the taskbar empty, and lets clicks through.</summary>
     public bool IsShown { get; set; } = true;
 
+    /// <summary>What the taskbar looks like. Set the four together, with <see cref="SetTaskbar"/>.</summary>
+    internal TaskbarMode Mode { get; private set; }
+
+    /// <summary>How far down the taskbar's buttons still are while it opens or closes.</summary>
+    private double _slide;
+
+    /// <summary>The middle of what shows of a thin taskbar, measured across it.</summary>
+    private double _thinCenter;
+
+    /// <summary>Where the tray icons start, along the taskbar. The widget's window can lie over them for a moment while the taskbar changes shape.</summary>
+    private double _limit = double.PositiveInfinity;
+
     public bool Compact { get; set; }
 
     /// <summary>Draws the box behind the widget. The two bare bars never have one.</summary>
@@ -97,6 +116,16 @@ public sealed class UsageStrip : FrameworkElement
 
     private bool HasNumbers => Status is UsageStatus.Ok or UsageStatus.Stale && Snapshot is not null;
 
+    /// <summary>All in the widget's own units, from the corner of its window.</summary>
+    internal void SetTaskbar(TaskbarMode mode, double slide, double thinCenter, double limit)
+    {
+        if (mode == Mode && slide == _slide && thinCenter == _thinCenter && limit == _limit) return;
+        // The mouse doesn't get to leave a widget that disappears from under it.
+        if (mode == TaskbarMode.TabletThin && _isHovered) { _isHovered = _isPressed = false; UpdateHighlight(); }
+        (Mode, _slide, _thinCenter, _limit) = (mode, slide, thinCenter, limit);
+        InvalidateVisual();
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         _pill = Rect.Empty;
@@ -104,11 +133,42 @@ public sealed class UsageStrip : FrameworkElement
         var width = ActualWidth;
         var height = ActualHeight;
         var (along, across) = IsVertical ? (height, width) : (width, height);
+        if (Mode == TaskbarMode.TabletThin)
+        {
+            DrawThin(dc, along);
+            return;
+        }
         if (along < BareMinLength || across < 24) return;
 
-        if (IsWideVertical) DrawWideVertical(dc, width, height);
+        if (Mode == TaskbarMode.Tablet) DrawTablet(dc, Math.Min(along, _limit), across);
+        else if (IsWideVertical) DrawWideVertical(dc, width, height);
         else if (IsVertical) DrawVertical(dc, width, height);
         else DrawHorizontal(dc, width, height);
+    }
+
+    /// <summary>Two bare bars, or nothing. They move with the taskbar's own buttons, and end where the tray icons start.</summary>
+    private void DrawTablet(DrawingContext dc, double end, double across)
+    {
+        if (end < BareMinLength || !double.IsFinite(_slide)) return;
+        var length = Math.Min(TabletIconLength, end);
+        var thickness = across - TabletIconMargin * 2;
+        var box = IsVertical ? new Rect(TabletIconMargin, end - length, thickness, length) : new Rect(end - length, TabletIconMargin + _slide, length, thickness);
+        DrawBareBars(dc, Items(), box, Math.Max(4, (thickness - TabletBarLength) / 2));
+    }
+
+    /// <summary>The room the rings on a thin taskbar need.</summary>
+    internal double ThinLength => Items().Count is var count ? ThinRing * count + ThinRingGap * (count - 1) : 0;
+
+    /// <summary>Two small rings, in the middle of the space there is.</summary>
+    private void DrawThin(DrawingContext dc, double along)
+    {
+        var position = (along - ThinLength + ThinRing) / 2;
+        foreach (var item in Items())
+        {
+            var center = IsVertical ? new Point(_thinCenter, position) : new Point(position, _thinCenter);
+            DrawRing(dc, item, center, ThinRing, ThinRingStroke, Theme.BareTrack);
+            position += ThinRing + ThinRingGap;
+        }
     }
 
     private void DrawHorizontal(DrawingContext dc, double width, double height)
@@ -145,7 +205,9 @@ public sealed class UsageStrip : FrameworkElement
         var x = _pill.X + (pillWidth - ring * items.Count - 7 * (items.Count - 1)) / 2;
         foreach (var item in items)
         {
-            DrawRing(dc, item, new Point(x + ring / 2, height / 2), ring);
+            var center = new Point(x + ring / 2, height / 2);
+            DrawRing(dc, item, center, ring, RingStroke, Track);
+            DrawRingText(dc, item, center, ring);
             x += ring + 7;
         }
     }
@@ -184,7 +246,9 @@ public sealed class UsageStrip : FrameworkElement
         var center = width / 2;
         foreach (var item in items)
         {
-            DrawRing(dc, item, new Point(center, y + ring / 2), Math.Min(ring, pillWidth - 6));
+            var size = Math.Min(ring, pillWidth - 6);
+            DrawRing(dc, item, new Point(center, y + ring / 2), size, RingStroke, Track);
+            DrawRingText(dc, item, new Point(center, y + ring / 2), size);
             if (labels)
             {
                 DrawText(dc, item.Label, 10.5, Regular, Theme.Text, center, y + ring + 10, TextAlignment.Center, pillWidth - 4);
@@ -212,7 +276,7 @@ public sealed class UsageStrip : FrameworkElement
     }
 
     /// <summary>Just the bars, straight on the taskbar. They run across it: upright on a horizontal one, filling from the top, and flat on a vertical one.</summary>
-    private void DrawBareBars(DrawingContext dc, List<Item> items, Rect box)
+    private void DrawBareBars(DrawingContext dc, List<Item> items, Rect box, double inset = 4)
     {
         // Whole screen pixels only. A line that starts partway through a pixel is smeared over one more, and looks thicker.
         var scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
@@ -232,8 +296,8 @@ public sealed class UsageStrip : FrameworkElement
         foreach (var item in items)
         {
             var track = IsVertical
-                ? new Rect(box.X + 4, position, box.Width - 8, bar / scale)
-                : new Rect(position, box.Y + 4, bar / scale, box.Height - 8);
+                ? new Rect(box.X + inset, position, box.Width - inset * 2, bar / scale)
+                : new Rect(position, box.Y + inset, bar / scale, box.Height - inset * 2);
             DrawBar(dc, item, track, Theme.BareTrack, fillsDown: !IsVertical);
             position += (bar + gap) / scale;
         }
@@ -310,8 +374,8 @@ public sealed class UsageStrip : FrameworkElement
         dc.DrawRoundedRectangle(_isHovered ? Theme.SurfaceHover : Theme.Surface, line, Rect.Inflate(rect, -0.5, -0.5), CornerRadius, CornerRadius);
     }
 
-    /// <summary>Windows' own hover highlights have tighter corners on a small horizontal taskbar. Half a pixel less, for the middle of the border.</summary>
-    private double CornerRadius => (IsSmallHorizontal ? 4 : 8) - 0.5;
+    /// <summary>Windows' own hover highlights have tighter corners on a small horizontal taskbar and in tablet mode. Half a pixel less, for the middle of the border.</summary>
+    private double CornerRadius => (IsSmallHorizontal || Mode != TaskbarMode.Normal ? 4 : 8) - 0.5;
 
     private void DrawBarsOrMessage(DrawingContext dc)
     {
@@ -361,11 +425,12 @@ public sealed class UsageStrip : FrameworkElement
         dc.DrawText(text, new Point(x + 15, y - text.Height / 2));
     }
 
-    private void DrawRing(DrawingContext dc, Item item, Point center, double size)
+    private const double RingStroke = 2.5;
+
+    private static void DrawRing(DrawingContext dc, Item item, Point center, double size, double stroke, Brush trackBrush)
     {
-        const double stroke = 2.5;
         var radius = (size - stroke) / 2;
-        var track = new Pen(Track, stroke);
+        var track = new Pen(trackBrush, stroke);
         track.Freeze();
         dc.DrawEllipse(null, track, center, radius, radius);
 
@@ -387,7 +452,10 @@ public sealed class UsageStrip : FrameworkElement
                 dc.DrawGeometry(null, pen, arc);
             }
         }
+    }
 
+    private void DrawRingText(DrawingContext dc, Item item, Point center, double size)
+    {
         var text = item.Percent >= 100 ? "100" : item.Text;
         DrawText(dc, text, 10.5 * Math.Min(1, size / 32), SemiBold, item.Number, center.X, center.Y, TextAlignment.Center, size);
     }
@@ -429,15 +497,21 @@ public sealed class UsageStrip : FrameworkElement
 
     protected override void OnMouseLeave(MouseEventArgs e) { _isHovered = _isPressed = false; UpdateHighlight(); }
 
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { e.Handled = true; Press(true); Pressed?.Invoke(false); }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { e.Handled = true; Press(true, e); Pressed?.Invoke(false); }
 
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { e.Handled = true; Press(false); Clicked?.Invoke(false); }
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { e.Handled = true; Press(false, e); Clicked?.Invoke(false); }
 
-    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) { e.Handled = true; Press(true); Pressed?.Invoke(true); }
+    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) { e.Handled = true; Press(true, e); Pressed?.Invoke(true); }
 
-    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) { e.Handled = true; Press(false); Clicked?.Invoke(true); }
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) { e.Handled = true; Press(false, e); Clicked?.Invoke(true); }
 
-    private void Press(bool isPressed) { _isPressed = isPressed; UpdateHighlight(); }
+    private void Press(bool isPressed, MouseButtonEventArgs e)
+    {
+        _isPressed = isPressed;
+        // A finger doesn't hover. Without this, the highlight would stay on after a tap.
+        if (e.StylusDevice is not null) _isHovered = isPressed;
+        UpdateHighlight();
+    }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 

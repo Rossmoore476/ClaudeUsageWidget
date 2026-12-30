@@ -14,6 +14,8 @@ public sealed class App : Application
     private readonly FlyoutWindow _flyout;
     private readonly MenuCard _menu;
     private readonly TrayIcon _tray = new();
+    private readonly TaskbarWatcher _taskbar = new();
+    private readonly ThinRings _rings;
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private DateTime _lastShowing = DateTime.UtcNow, _trayHiddenAt = DateTime.MinValue, _keepTrayUntil = DateTime.MinValue;
     private TaskbarWindow? _window;
@@ -35,10 +37,12 @@ public sealed class App : Application
         _usage = new UsageService(_settings, demo);
         _flyout = new FlyoutWindow(_usage, _settings);
         _menu = new MenuCard(_usage, _settings, () => _window?.Strip.IsWideVertical != true, Refresh, Shutdown);
+        _rings = new ThinRings(Fill);
         _usage.Changed += Refresh;
         _tray.Pressed += isRight => Card(isRight).NotePress();
         _tray.Clicked += isRight => ToggleCard(isRight, _tray.Bounds, Native.IsTaskbarVertical, Native.TaskbarDpi / 96.0);
         _watch.Tick += (_, _) => UpdateVisibility();
+        _taskbar.Changed += UpdateVisibility;
     }
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -55,6 +59,8 @@ public sealed class App : Application
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         _watch.Stop();
         _tray.Dispose();
+        _taskbar.Dispose();
+        _rings.Dispose();
         _window?.Close();
         base.OnExit(e);
     }
@@ -114,8 +120,13 @@ public sealed class App : Application
         var theme = Theme.Current;
         _tray.Update(theme, _settings.TerracottaBars, _usage.Status, _usage.Snapshot);
         UpdateVisibility();
-        if (_window?.Strip is not { } strip) return;
-        strip.Theme = theme;
+        if (_rings.Strip is { } rings) Fill(rings);
+        if (_window?.Strip is { } strip) Fill(strip);
+    }
+
+    private void Fill(UsageStrip strip)
+    {
+        strip.Theme = Theme.Current;
         strip.Compact = _settings.Compact;
         strip.ShowBackground = _settings.ShowBackground;
         strip.Terracotta = _settings.TerracottaBars;
@@ -127,14 +138,26 @@ public sealed class App : Application
     /// <summary>Hides the widget where it isn't wanted, and makes sure the tray icon is there whenever the widget isn't.</summary>
     private void UpdateVisibility()
     {
-        var mode = Native.GetTaskbarMode();
-        // On a thin taskbar only the bottom edge of the widget would stick out.
-        var isWanted = !_settings.TrayIconOnly && (mode == TaskbarMode.Normal || (mode == TaskbarMode.Tablet && _settings.ShowOnTabletTaskbar));
-        if (_window?.Strip is { } strip && strip.IsShown != isWanted)
+        _taskbar.Update(follow: _settings.ShowOnTabletTaskbar && !_settings.TrayIconOnly);
+        var mode = _taskbar.Mode;
+        var isWanted = !_settings.TrayIconOnly && (mode == TaskbarMode.Normal || _settings.ShowOnTabletTaskbar);
+        var isThin = mode == TaskbarMode.TabletThin;
+        if (_window is { } shown)
         {
-            strip.IsShown = isWanted;
-            strip.InvalidateVisual();
+            if (shown.Strip.IsShown != (isWanted && !isThin))
+            {
+                shown.Strip.IsShown = isWanted && !isThin;
+                shown.Strip.InvalidateVisual();
+            }
+            FitToTaskbar(shown, mode);
         }
+        if (isWanted && isThin)
+        {
+            Rect strip = _taskbar.Strip, bounds = Native.BoundsOf(Native.Taskbar);
+            var isVertical = Native.IsTaskbarVertical;
+            _rings.Show(strip, (isVertical ? bounds.Height : bounds.Width) - _taskbar.ThinTrayLength, isVertical, Native.TaskbarDpi / 96.0);
+        }
+        else _rings.Hide();
 
         if (isWanted && _window is { } window && !window.Strip.Pill.IsEmpty && Native.HasRoomInTaskbar(new WindowInteropHelper(window).Handle)) _lastShowing = DateTime.UtcNow;
         // The thin taskbar has no icons to click, so the widget comes back together with the rest of the taskbar. Adding an icon in between would only push things around.
@@ -154,6 +177,24 @@ public sealed class App : Application
             _trayHiddenAt = now;
             _tray.Hide();
         }
+    }
+
+    /// <summary>Tells the widget where the taskbar's own parts are. That only matters in tablet mode, where they move without the widget.</summary>
+    private void FitToTaskbar(TaskbarWindow window, TaskbarMode mode)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        window.Glides = mode == TaskbarMode.Normal;
+        if (mode == TaskbarMode.Normal || handle == 0)
+        {
+            window.Strip.SetTaskbar(TaskbarMode.Normal, 0, 0, double.PositiveInfinity);
+            return;
+        }
+
+        var scale = VisualTreeHelper.GetDpi(window.Strip).DpiScaleX;
+        Rect bounds = Native.BoundsOf(handle), tray = Native.BoundsOf(Native.TrayArea);
+        var isVertical = window.Strip.IsVertical;
+        var limit = bounds.IsEmpty || tray.IsEmpty ? double.PositiveInfinity : isVertical ? tray.Top - bounds.Top : tray.Left - bounds.Left;
+        window.Strip.SetTaskbar(mode, _taskbar.Slide / scale, 0, limit / scale);
     }
 
     private CardWindow Card(bool isRight) => isRight ? _menu : _flyout;

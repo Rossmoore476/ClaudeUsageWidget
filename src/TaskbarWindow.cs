@@ -21,18 +21,23 @@ public sealed class TaskbarWindow : Window
         ShowActivated = false;
         Content = Strip;
 
-        Host = new TaskbarContentHost(this, Strip, new TaskbarContentHostOptions
-        {
-            PreferredWidth = UsageStrip.PreferredLength,
-            PreferredHeight = double.MaxValue, // The taskbar's full thickness. A vertical one with button labels is wide.
-            Placement = TaskbarContentPlacement.BeforeNotificationArea,
-        });
+        Host = new TaskbarContentHost(this, Strip, _options);
         Host.TaskbarEdgeChanged += (_, _) =>
         {
             Strip.IsVertical = Host.IsTaskbarVertical;
             Strip.InvalidateVisual();
         };
     }
+
+    private readonly TaskbarContentHostOptions _options = new()
+    {
+        PreferredWidth = UsageStrip.PreferredLength,
+        PreferredHeight = double.MaxValue, // The taskbar's full thickness. A vertical one with button labels is wide.
+        Placement = TaskbarContentPlacement.BeforeNotificationArea,
+    };
+
+    /// <summary>Whether the widget glides to its new place when the room on the taskbar changes, or is there at once.</summary>
+    public bool Glides { set => _options.AnimateLayoutChanges = value; }
 
     public UsageStrip Strip { get; } = new();
 
