@@ -22,7 +22,8 @@ To try the look with sample numbers, run `install.cmd --demo` in a terminal.
 - **Click** the widget for every limit and its reset time.
 - **Right-click** for options, including refresh, compact size, terracotta bars, start with Windows, and quit.
 
-The widget shows bars on a horizontal taskbar and rings on a vertical one. A vertical taskbar set to show button labels is wide enough for bars, so compact size is grayed out there. It shrinks when the taskbar is crowded. Bars turn amber at 80% and red at the limit, and gray when the numbers are more than 15 minutes old.
+The widget shows bars on a horizontal taskbar and rings on a vertical one. A vertical taskbar set to show button labels is wide enough for bars, so compact size is grayed out there. It shrinks when the taskbar is crowded. Bars turn amber at 80% and red at the limit, and gray when the numbers are more than 15 minutes old. Note: Tablet mode styles are still experimental, an option has been provided to disable the widget in tablet mode.
+
 
 ## How it works
 
@@ -35,11 +36,18 @@ Every 5 minutes it runs `claude -p /usage` and reads the percentages from the te
 | `src/UsageParser.cs` | Reads the `/usage` text |
 | `src/ClaudeCode.cs` | Finds and runs Claude Code |
 | `src/UsageService.cs` | Refresh timing |
+| `src/Usage.cs` | The limits, and how their names and reset times are worded |
 | `src/UsageStrip.cs` | Draws the widget |
+| `src/ThinRings.cs` | The two small rings on a thin tablet taskbar |
+| `src/TrayIcon.cs` | The system tray icon |
 | `src/FlyoutWindow.cs`, `src/MenuCard.cs` | The card that opens on click, and the right-click menu |
 | `src/CardWindow.cs` | How both cards look, open and close |
 | `src/Theme.cs` | Colors |
-| `src/TaskbarWindow.cs`, `src/App.cs` | Taskbar hosting, menu, restarts |
+| `src/TaskbarWindow.cs` | The window inside the taskbar |
+| `src/TaskbarWatcher.cs` | Follows the taskbar as it opens and closes in tablet mode |
+| `src/App.cs` | Startup, restarts, and when the widget or the tray icon shows |
+| `src/Settings.cs` | Settings, the log, and start with Windows |
+| `src/Native.cs` | Windows calls: taskbar position, tablet mode detection, card placement |
 
 ## If something goes wrong
 
