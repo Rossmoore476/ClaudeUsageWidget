@@ -36,6 +36,7 @@ public sealed class MenuCard : CardWindow
         stack.Children.Add(Item(theme, "Open usage settings", false, FlyoutWindow.OpenUsageSettings));
         stack.Children.Add(Line(theme));
         stack.Children.Add(Item(theme, "Compact", _settings.Compact, () => { _settings.Compact = !_settings.Compact; Save(); }, _canCompact()));
+        stack.Children.Add(Item(theme, "Show background", _settings.ShowBackground, () => { _settings.ShowBackground = !_settings.ShowBackground; Save(); }));
         stack.Children.Add(Item(theme, "Terracotta bars", _settings.TerracottaBars, () => { _settings.TerracottaBars = !_settings.TerracottaBars; Save(); }));
         stack.Children.Add(Item(theme, "Start with Windows", StartWithWindows.IsOn, () => StartWithWindows.IsOn = !StartWithWindows.IsOn));
         stack.Children.Add(Line(theme));

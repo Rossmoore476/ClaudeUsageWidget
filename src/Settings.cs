@@ -32,6 +32,9 @@ public sealed class Settings
     /// <summary>Always show rings, even when there is room for bars.</summary>
     public bool Compact { get; set; }
 
+    /// <summary>Draw the box behind the widget. When off, it sits directly on the taskbar.</summary>
+    public bool ShowBackground { get; set; } = true;
+
     /// <summary>Full path to claude.exe or claude.cmd. Only needed when the widget can't find it.</summary>
     public string? ClaudePath { get; set; }
 

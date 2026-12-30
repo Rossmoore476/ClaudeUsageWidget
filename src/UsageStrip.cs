@@ -72,6 +72,10 @@ public sealed class UsageStrip : FrameworkElement
     public bool IsWideVertical => IsVertical && ActualWidth >= WideVerticalWidth;
 
     public bool Compact { get; set; }
+
+    /// <summary>Draws the box behind the widget. The two bare bars never have one.</summary>
+    public bool ShowBackground { get; set; } = true;
+
     public bool Terracotta { get; set; }
     public Theme Theme { get; set; } = Theme.Dark;
     public UsageStatus Status { get; set; } = UsageStatus.Loading;
@@ -85,6 +89,8 @@ public sealed class UsageStrip : FrameworkElement
 
     /// <summary>The small horizontal taskbar is 32 high instead of 48.</summary>
     private bool IsSmallHorizontal => !IsVertical && ActualHeight < 40;
+
+    private Brush Track => ShowBackground ? Theme.Track : Theme.BareTrack;
 
     private bool HasNumbers => Status is UsageStatus.Ok or UsageStatus.Stale && Snapshot is not null;
 
@@ -196,7 +202,7 @@ public sealed class UsageStrip : FrameworkElement
         foreach (var item in items)
         {
             DrawText(dc, item.Text, fontSize, SemiBold, item.Number, box.X + box.Width / 2, y + digits / 2, TextAlignment.Center, box.Width - 2);
-            DrawBar(dc, item, new Rect(box.X + padding, y + digits + gap, box.Width - padding * 2, bar), Theme.Track, fillsDown: false);
+            DrawBar(dc, item, new Rect(box.X + padding, y + digits + gap, box.Width - padding * 2, bar), Track, fillsDown: false);
             y += rowHeight;
         }
     }
@@ -217,9 +223,7 @@ public sealed class UsageStrip : FrameworkElement
             ? new Rect(box.X, start / scale, box.Width, (end - start) / scale)
             : new Rect(start / scale, box.Y, (end - start) / scale, box.Height);
 
-        _pill = box;
-        dc.DrawRectangle(ClickCatcher, null, box);
-        DrawHighlight(dc, box);
+        DrawBare(dc, box);
         var position = (start + (end - start - lines) / 2) / scale;
         foreach (var item in items)
         {
@@ -235,6 +239,14 @@ public sealed class UsageStrip : FrameworkElement
     {
         var boxHeight = Math.Min(TrayIconLength, height);
         return new Rect(SidePadding, height - boxHeight, width - SidePadding * 2, boxHeight);
+    }
+
+    /// <summary>A box that can't be seen until the mouse is over it, like the one around a system tray icon.</summary>
+    private void DrawBare(DrawingContext dc, Rect box)
+    {
+        _pill = box;
+        dc.DrawRectangle(ClickCatcher, null, box);
+        DrawHighlight(dc, box);
     }
 
     /// <summary>What Windows draws behind a system tray icon under the mouse. The fill fades in and out, but the border doesn't.</summary>
@@ -282,6 +294,12 @@ public sealed class UsageStrip : FrameworkElement
 
     private void DrawPill(DrawingContext dc, Rect rect)
     {
+        if (!ShowBackground)
+        {
+            DrawBare(dc, rect);
+            return;
+        }
+
         _pill = rect;
         var line = new Pen(Theme.Line, 1);
         line.Freeze();
@@ -315,7 +333,7 @@ public sealed class UsageStrip : FrameworkElement
         {
             DrawText(dc, item.Label, fontSize, Regular, Theme.Muted, left, y, TextAlignment.Left, labelColumn - 4);
             var track = new Rect(left + labelColumn, y - 1.5, trackWidth, 3);
-            DrawBar(dc, item, track, Theme.Track, fillsDown: false);
+            DrawBar(dc, item, track, Track, fillsDown: false);
             DrawText(dc, item.Text, fontSize, SemiBold, item.Number, right - 30, y, TextAlignment.Right, numberColumn);
             DrawText(dc, item.Reset, fontSize, Regular, Theme.Muted, right - 24, y, TextAlignment.Left, 28);
             y += rowHeight;
@@ -341,7 +359,7 @@ public sealed class UsageStrip : FrameworkElement
     {
         const double stroke = 2.5;
         var radius = (size - stroke) / 2;
-        var track = new Pen(Theme.Track, stroke);
+        var track = new Pen(Track, stroke);
         track.Freeze();
         dc.DrawEllipse(null, track, center, radius, radius);
 

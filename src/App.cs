@@ -104,6 +104,7 @@ public sealed class App : Application
         if (_window?.Strip is not { } strip) return;
         strip.Theme = Theme.Current;
         strip.Compact = _settings.Compact;
+        strip.ShowBackground = _settings.ShowBackground;
         strip.Terracotta = _settings.TerracottaBars;
         strip.Status = _usage.Status;
         strip.Snapshot = _usage.Snapshot;
